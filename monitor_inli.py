@@ -382,39 +382,83 @@ def format_listing(url, title):
         print(f"Data-quality warnings for {url}: {'; '.join(warnings)}", file=sys.stderr)
     rows = [
         ("Apartment", display(details["type"])),
-        ("Monthly rent (charges included)", display(details["rent_cc"], " €")),
-        ("Rent excluding charges", display(details["rent_excluding_charges"], " €")),
-        ("Monthly charges", display(details["charges"], " €")),
         ("Arrondissement", display(details["arrondissement"])),
         ("Surface area", display(details["surface"], " m²")),
         ("Bedrooms", display(details["bedrooms"])),
         ("Floor", display(details["floor"])),
+        ("Rent excluding charges", display(details["rent_excluding_charges"], " €")),
+        ("Monthly charges", display(details["charges"], " €")),
         ("Reference", display(details["reference"])),
         ("Features", ", ".join(details["features"]) if details["features"] else "Not specified"),
-        ("Extraction", details["extraction_source"]),
     ]
-    text_lines = [f"NEW APARTMENT — {details['type'] or 'Apartment'}", ""]
+    text_lines = [
+        f"NEW APARTMENT — {details['type'] or 'Apartment'}",
+        f"Monthly rent (charges included): {display(details['rent_cc'], ' €')}",
+        "",
+    ]
     text_lines.extend(f"{label}: {value}" for label, value in rows)
     if warnings:
         text_lines.extend(["", "Data-quality notes: " + "; ".join(warnings)])
     if details["description"]:
         text_lines.extend(["", "Description:", details["description"]])
-    text_lines.extend(["", f"View listing: {url}"])
+    text_lines.extend(["", f"VIEW APARTMENT: {url}"])
+    text_lines.extend(["", f"Monitored page: {PAGE_URL}"])
+
     html_rows = "".join(
-        f"<tr><th style='text-align:left;padding:7px;border-bottom:1px solid #eee'>{escape(label)}</th>"
-        f"<td style='padding:7px;border-bottom:1px solid #eee'>{escape(str(value))}</td></tr>"
+        "<tr>"
+        f"<td style='padding:11px 12px;border-bottom:1px solid #edf0f3;color:#667085;font-size:13px;width:44%;'>{escape(label)}</td>"
+        f"<td style='padding:11px 12px;border-bottom:1px solid #edf0f3;color:#182230;font-size:14px;font-weight:600;'>{escape(str(value))}</td>"
+        "</tr>"
         for label, value in rows
     )
-    warning_html = f"<p><strong>Data-quality notes:</strong> {escape('; '.join(warnings))}</p>" if warnings else ""
-    description_html = f"<p>{escape(details['description'])}</p>" if details["description"] else ""
+    rent = escape(display(details["rent_cc"], " €"))
+    location = escape(details["arrondissement"] or "Paris")
+    title_text = escape(details["type"] or "New apartment")
+    warning_html = (
+        "<div style='margin-top:14px;padding:12px 14px;background:#fff8e7;border:1px solid #f4dfaa;"
+        "border-radius:8px;color:#765719;font-size:12px;line-height:1.5;'>"
+        f"<strong>Data-quality notes:</strong> {escape('; '.join(warnings))}</div>"
+        if warnings else ""
+    )
+    description_html = (
+        "<div style='padding:16px 20px 4px;color:#475467;font-size:14px;line-height:1.6;'>"
+        "<strong style='color:#182230;'>About this apartment</strong>"
+        f"<p style='margin:8px 0 0;'>{escape(details['description'])}</p></div>"
+        if details["description"] else ""
+    )
+    safe_url = escape(url, quote=True)
     html_body = (
-        "<div style='font-family:Arial,sans-serif;max-width:620px'>"
-        f"<h2>New apartment in {escape(details['arrondissement'] or 'Paris')}</h2>"
-        f"<p style='font-size:20px;font-weight:bold'>{escape(details['rent_cc'] or 'Rent not specified')} "
-        "€ / month (charges included)</p>"
-        f"<table style='border-collapse:collapse;width:100%'>{html_rows}</table>"
-        f"{warning_html}{description_html}"
-        f"<p><a href='{escape(url, quote=True)}'>Open the In'li listing</a></p></div>"
+        "<!doctype html><html><body style='margin:0;padding:24px 12px;background:#f3f5f8;"
+        "font-family:Arial,Helvetica,sans-serif;color:#182230;'>"
+        "<div style='max-width:620px;margin:0 auto;'>"
+        "<div style='padding:18px 22px;background:#182b49;border-radius:14px 14px 0 0;color:#ffffff;'>"
+        "<div style='font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#cbd5e1;'>"
+        "IN'LI PARIS ALERT</div>"
+        "<h1 style='margin:8px 0 0;font-size:22px;line-height:1.3;color:#ffffff;'>A new apartment is available</h1>"
+        "</div>"
+        "<div style='background:#ffffff;border:1px solid #e6eaf0;border-top:0;border-radius:0 0 14px 14px;"
+        "overflow:hidden;'>"
+        "<div style='padding:22px 20px 16px;'>"
+        f"<div style='font-size:12px;color:#667085;text-transform:uppercase;letter-spacing:.6px;'>{location}</div>"
+        f"<h2 style='margin:6px 0 14px;font-size:20px;color:#182230;'>{title_text}</h2>"
+        "<div style='padding:14px 16px;background:#f0f5ff;border-radius:10px;'>"
+        "<div style='font-size:12px;color:#475467;'>MONTHLY RENT · CHARGES INCLUDED</div>"
+        f"<div style='margin-top:4px;font-size:27px;font-weight:700;color:#183b70;'>{rent}</div>"
+        "</div></div>"
+        f"<table role='presentation' style='width:100%;border-collapse:collapse;padding:0 8px;'>{html_rows}</table>"
+        f"{description_html}"
+        "<div style='padding:22px 20px 20px;text-align:center;'>"
+        f"<a href='{safe_url}' style='display:inline-block;padding:14px 24px;background:#1769e0;"
+        "border-radius:8px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;'>"
+        "View apartment on In'li</a>"
+        "<p style='margin:12px 0 0;color:#667085;font-size:12px;'>"
+        "Open the listing to see the full details and apply on In'li.</p>"
+        f"{warning_html}"
+        "</div></div>"
+        "<div style='padding:18px 8px;text-align:center;color:#98a2b3;font-size:11px;line-height:1.6;'>"
+        "You received this automatic alert because a new listing matched your In'li Paris monitor.<br>"
+        f"<a href='{escape(PAGE_URL, quote=True)}' style='color:#667085;'>View monitored listings</a>"
+        "</div></div></body></html>"
     )
     return "\n".join(text_lines), html_body, details
 
