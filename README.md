@@ -1,6 +1,6 @@
 # In'li Paris new-listing email monitor
 
-Checks the public In'li Paris offers page every 30 minutes using GitHub Actions and emails newly discovered listing URLs.
+Checks the public In'li Paris offers page every 15 minutes, every day, using GitHub Actions and emails newly discovered listing URLs.
 
 - Monitored page: https://www.inli.fr/locations/offres/paris-departement_d:75
 - Alert recipient: \`chemsseddine.hadiby@gmail.com\`
