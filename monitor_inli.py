@@ -86,10 +86,10 @@ def first_match(pattern, text, flags=re.IGNORECASE):
 def extract_listing_details(url, card_text):
     """Parse structured fields from the listing card and, when possible, its detail page."""
     details = {
-        "type": first_match(r"((?:Studio|T\\s?\\d+|\\d+\\s+pièces?))", card_text),
-        "surface": first_match(r"(\\d+(?:[,.]\\d+)?)\\s*m²", card_text),
-        "arrondissement": first_match(r"(Paris\\s+\\d{1,2}(?:er|ème|e))", card_text),
-        "rent_cc": first_match(r"(\\d[\\d\\s.,]*)\\s*€\\s*cc", card_text),
+        "type": first_match(r"((?:Studio|T\s?\d+|\d+\s+pièces?))", card_text),
+        "surface": first_match(r"(\d+(?:[,.]\d+)?)\s*m²", card_text),
+        "arrondissement": first_match(r"(Paris\s+\d{1,2}(?:er|ème|e))", card_text),
+        "rent_cc": first_match(r"(\d[\d\s.,]*)\s*€\s*cc", card_text),
         "rent_excluding_charges": None,
         "charges": None,
         "bedrooms": None,
@@ -105,19 +105,19 @@ def extract_listing_details(url, card_text):
         parser.feed(page_html)
         text = " ".join(parser.parts)
 
-        details["rent_cc"] = first_match(r"(\\d[\\d\\s.,]*)\\s*€\\s*cc\\s*/\\s*mois", text) or details["rent_cc"]
-        details["rent_excluding_charges"] = first_match(r"Loyer hors charges\\s+(\\d[\\d\\s.,]*)\\s*€", text)
-        details["charges"] = first_match(r"Provisions de charges\\s+(\\d[\\d\\s.,]*)\\s*€", text)
-        details["bedrooms"] = first_match(r"(\\d+)\\s+chambre", text)
-        details["floor"] = first_match(r"(\\d+(?:er|ème|e)?\\s+étage)", text)
-        details["reference"] = first_match(r"Référence logement:\\s*([A-Z0-9 -]+)", text)
+        details["rent_cc"] = first_match(r"(\d[\d\s.,]*)\s*€\s*cc\s*/\s*mois", text) or details["rent_cc"]
+        details["rent_excluding_charges"] = first_match(r"Loyer hors charges\s+(\d[\d\s.,]*)\s*€", text)
+        details["charges"] = first_match(r"Provisions de charges\s+(\d[\d\s.,]*)\s*€", text)
+        details["bedrooms"] = first_match(r"(\d+)\s+chambre", text)
+        details["floor"] = first_match(r"(\d+(?:er|ème|e)?\s+étage)", text)
+        details["reference"] = first_match(r"Référence logement:\s*([A-Z0-9 -]+)", text)
         if re.search(r"Parking", text, re.IGNORECASE):
             details["features"].append("Parking")
         if re.search(r"Ascenseur", text, re.IGNORECASE):
             details["features"].append("Ascenseur")
         if re.search(r"Meublé", text, re.IGNORECASE):
             details["features"].append("Meublé")
-        description = first_match(r"À propos de ce bien\\s+(.*?)(?:Diagnostic de performance|Le quartier)", text)
+        description = first_match(r"À propos de ce bien\s+(.*?)(?:Diagnostic de performance|Le quartier)", text)
         if description:
             details["description"] = description[:650]
     except Exception as exc:
@@ -199,7 +199,7 @@ def format_listing(url, title):
         f"{description_html}<p><a href='{escape(url, quote=True)}'>Open the In'li listing</a></p>"
         "</div>"
     )
-    return "\\n".join(text_lines), html, d
+    return "\n".join(text_lines), html, d
 
 
 def main():
@@ -219,9 +219,9 @@ def main():
                 html_blocks.append(html)
                 print(f"New listing: {title} | {url} | {details}")
             body = (
-                f"{len(new_items)} new apartment(s) found on In'li Paris.\\n\\n"
-                + "\\n\\n------------------------------\\n\\n".join(text_blocks)
-                + f"\\n\\nPage monitored: {PAGE_URL}"
+                f"{len(new_items)} new apartment(s) found on In'li Paris.\n\n"
+                + "\n\n------------------------------\n\n".join(text_blocks)
+                + f"\n\nPage monitored: {PAGE_URL}"
             )
             html_body = (
                 f"<h1>{len(new_items)} new apartment(s) on In'li Paris</h1>"
@@ -241,7 +241,7 @@ def main():
         print(f"Initial baseline saved: {len(current)} existing listing(s); no email sent.")
 
     STATE_FILE.write_text(
-        json.dumps({"urls": sorted(current)}, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps({"urls": sorted(current)}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
 
