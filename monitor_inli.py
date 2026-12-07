@@ -3,15 +3,16 @@
 import json
 import os
 import re
-import smtplib
 import sys
-from email.message import EmailMessage
-from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 from urllib.request import Request, urlopen
+from html.parser import HTMLParser
+
+import requests
 
 PAGE_URL = "https://www.inli.fr/locations/offres/paris-departement_d:75"
+ALERT_EMAIL = os.getenv("ALERT_EMAIL", "chemsseddine.hadiby@gmail.com")
 STATE_FILE = Path("data/inli_seen.json")
 DETAIL_PATH = re.compile(r"/location-[^/]+/[A-Za-z0-9-]+/?$")
 
@@ -26,8 +27,7 @@ class ListingParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag == "a":
             href = dict(attrs).get("href", "")
-            path = urlparse(href).path
-            if DETAIL_PATH.search(path):
+            if DETAIL_PATH.search(urlparse(href).path):
                 self.current_href = urljoin(PAGE_URL, href)
                 self.current_text = []
 
@@ -61,30 +61,37 @@ def fetch_listings():
     return parser.items
 
 
-def send_email(new_items):
-    username = os.environ["GMAIL_USERNAME"]
-    app_password = os.environ["GMAIL_APP_PASSWORD"]
-    recipient = os.environ.get("ALERT_EMAIL", username)
+def send_email(to_address, subject, body):
+    api_key = os.getenv("RESEND_API_KEY")
+    sender = os.getenv("EMAIL_FROM") or "onboarding@resend.dev"
 
-    message = EmailMessage()
-    message["Subject"] = f"In'li Paris: {len(new_items)} nouvelle(s) annonce(s)"
-    message["From"] = username
-    message["To"] = recipient
-    lines = [
-        f"{len(new_items)} nouvelle(s) annonce(s) détectée(s) sur In'li Paris :",
-        "",
-    ]
-    for url, title in sorted(new_items.items()):
-        lines.extend([f"- {title}", f"  {url}", ""])
-    lines.extend(["Page surveillée :", PAGE_URL])
-    message.set_content("\n".join(lines))
+    if not api_key:
+        print(f"RESEND_API_KEY missing. Skipping email to {to_address}.")
+        return
 
-    with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as smtp:
-        smtp.ehlo()
-        smtp.starttls()
-        smtp.ehlo()
-        smtp.login(username, app_password)
-        smtp.send_message(message)
+    payload = {
+        "from": f"In'li Paris Alerts <{sender}>",
+        "to": to_address,
+        "subject": subject,
+        "text": body,
+    }
+
+    try:
+        response = requests.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=10,
+        )
+        if response.status_code not in [200, 201, 202]:
+            raise RuntimeError(f"Resend API failed ({response.status_code}): {response.text}")
+        print(f"Email sent successfully to {to_address}")
+    except Exception as exc:
+        print(f"Error sending email via Resend: {exc}", file=sys.stderr)
+        raise
 
 
 def main():
@@ -96,12 +103,22 @@ def main():
         known_urls = set(previous.get("urls", []))
         new_items = {url: title for url, title in current.items() if url not in known_urls}
         if new_items:
-            send_email(new_items)
-            print(f"Sent email for {len(new_items)} new listing(s).")
+            lines = [
+                f"{len(new_items)} nouvelle(s) annonce(s) détectée(s) sur In'li Paris :",
+                "",
+            ]
+            for url, title in sorted(new_items.items()):
+                lines.extend([f"- {title}", f"  {url}", ""])
+            lines.extend(["Page surveillée :", PAGE_URL])
+            send_email(
+                ALERT_EMAIL,
+                f"In'li Paris : {len(new_items)} nouvelle(s) annonce(s)",
+                "\n".join(lines),
+            )
+            print(f"Processed {len(new_items)} new listing(s).")
         else:
             print(f"No new listings. Currently tracking {len(current)}.")
     else:
-        # First successful run creates a baseline and deliberately sends no alert.
         print(f"Initial baseline saved: {len(current)} existing listing(s); no email sent.")
 
     STATE_FILE.write_text(
