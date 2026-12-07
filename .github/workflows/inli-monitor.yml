@@ -1,16 +1,6 @@
 name: Inli Paris new-listing alerts
 
-on:
-  schedule:
-    # Run every 15 minutes, every day, including weekends.
-    - cron: "*/15 * * * *"
-  workflow_dispatch:
-    inputs:
-      max_rent_eur:
-        description: "Optional maximum monthly rent in EUR (leave blank for no price filter)"
-        required: false
-        type: string
-        default: ""
+on: {}
 
 permissions:
   contents: write
