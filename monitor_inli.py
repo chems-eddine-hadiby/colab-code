@@ -66,8 +66,7 @@ def send_email(to_address, subject, body):
     sender = os.getenv("EMAIL_FROM") or "onboarding@resend.dev"
 
     if not api_key:
-        print(f"RESEND_API_KEY missing. Skipping email to {to_address}.")
-        return
+        raise RuntimeError("RESEND_API_KEY is missing; refusing to save history without sending the alert.")
 
     payload = {
         "from": f"In'li Paris Alerts <{sender}>",
