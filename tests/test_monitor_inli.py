@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from monitor_inli import (
     extract_listing_details_from_html,
@@ -8,6 +9,16 @@ from monitor_inli import (
 
 
 class StructuredExtractionTests(unittest.TestCase):
+    def test_saved_fixture_is_parseable(self):
+        fixture = Path(__file__).parent / "fixtures" / "listing_structured.html"
+        html = fixture.read_text(encoding="utf-8")
+        details = extract_listing_details_from_html(
+            "https://www.inli.fr/location-paris/t2-fixture", "T2 42 m²", html
+        )
+        self.assertEqual(details["surface"], "42")
+        self.assertEqual(details["rent_cc"], "1250")
+        self.assertEqual(details["arrondissement"], "Paris 11e")
+
     def test_jsonld_fields_are_preferred(self):
         html = """
         <html><head>
