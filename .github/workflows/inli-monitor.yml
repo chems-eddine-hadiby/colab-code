@@ -2,7 +2,10 @@ name: Inli Paris new-listing alerts
 
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    # Quarter-hour triggers broad enough to cover Paris 07:00–18:59 in both DST seasons.
+    - cron: "*/15 5-18 * * 1-5"
+    # Two-hour fallback; the timezone gate below suppresses these during business hours.
+    - cron: "0 */2 * * *"
   workflow_dispatch:
     inputs:
       max_rent_eur:
@@ -19,7 +22,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  schedule-gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - name: Decide whether this scheduled run is due in Paris time
+        id: gate
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          if os.environ["EVENT_NAME"] != "schedule":
+              due = True
+          else:
+              now = datetime.now(ZoneInfo("Europe/Paris"))
+              business_hours = now.weekday() < 5 and 7 <= now.hour < 19
+              schedule = os.environ.get("SCHEDULE", "")
+              quarter_hour = "*/15 5-18 * * 1-5"
+              two_hour = "0 */2 * * *"
+              due = (schedule == quarter_hour and business_hours) or (
+                  schedule == two_hour and not business_hours
+              )
+          print(f"Paris local time: {datetime.now(ZoneInfo('Europe/Paris')).isoformat()}")
+          print(f"Run monitor: {due}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"run={'true' if due else 'false'}\\n")
+          PY
+jobs:
   parser-tests:
+    needs: schedule-gate
+    if: needs.schedule-gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -34,7 +72,8 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   check-listings:
-    needs: parser-tests
+    needs: [schedule-gate, parser-tests]
+    if: needs.schedule-gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
