@@ -1,7 +1,6 @@
 name: Resend email delivery test
 
-on:
-  workflow_dispatch:
+on: {}
 
 permissions:
   contents: read
