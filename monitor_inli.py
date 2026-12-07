@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Watch In'li Paris rental listings and email only newly discovered listings."""
+"""Watch In'li Paris rental listings and email structured details for new ads."""
 import json
 import os
 import re
 import sys
+from html import escape
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 from urllib.request import Request, urlopen
@@ -45,12 +46,28 @@ class ListingParser(HTMLParser):
             self.current_text = []
 
 
-def fetch_listings():
-    request = Request(PAGE_URL, headers={
+class TextParser(HTMLParser):
+    """Extract readable text from a detail page without needing a browser."""
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        text = " ".join(data.split())
+        if text:
+            self.parts.append(text)
+
+
+def get_page(url):
+    request = Request(url, headers={
         "User-Agent": "Mozilla/5.0 (compatible; InliListingWatcher/1.0; +https://github.com)"
     })
     with urlopen(request, timeout=40) as response:
-        html = response.read().decode("utf-8", errors="replace")
+        return response.read().decode("utf-8", errors="replace")
+
+
+def fetch_listings():
+    html = get_page(PAGE_URL)
     parser = ListingParser()
     parser.feed(html)
     if not parser.items:
@@ -61,7 +78,59 @@ def fetch_listings():
     return parser.items
 
 
-def send_email(to_address, subject, body):
+def first_match(pattern, text, flags=re.IGNORECASE):
+    match = re.search(pattern, text, flags)
+    return match.group(1).strip() if match else None
+
+
+def extract_listing_details(url, card_text):
+    """Parse structured fields from the listing card and, when possible, its detail page."""
+    details = {
+        "type": first_match(r"((?:Studio|T\\s?\\d+|\\d+\\s+pièces?))", card_text),
+        "surface": first_match(r"(\\d+(?:[,.]\\d+)?)\\s*m²", card_text),
+        "arrondissement": first_match(r"(Paris\\s+\\d{1,2}(?:er|ème|e))", card_text),
+        "rent_cc": first_match(r"(\\d[\\d\\s.,]*)\\s*€\\s*cc", card_text),
+        "rent_excluding_charges": None,
+        "charges": None,
+        "bedrooms": None,
+        "floor": None,
+        "reference": None,
+        "features": [],
+        "description": None,
+    }
+
+    try:
+        page_html = get_page(url)
+        parser = TextParser()
+        parser.feed(page_html)
+        text = " ".join(parser.parts)
+
+        details["rent_cc"] = first_match(r"(\\d[\\d\\s.,]*)\\s*€\\s*cc\\s*/\\s*mois", text) or details["rent_cc"]
+        details["rent_excluding_charges"] = first_match(r"Loyer hors charges\\s+(\\d[\\d\\s.,]*)\\s*€", text)
+        details["charges"] = first_match(r"Provisions de charges\\s+(\\d[\\d\\s.,]*)\\s*€", text)
+        details["bedrooms"] = first_match(r"(\\d+)\\s+chambre", text)
+        details["floor"] = first_match(r"(\\d+(?:er|ème|e)?\\s+étage)", text)
+        details["reference"] = first_match(r"Référence logement:\\s*([A-Z0-9 -]+)", text)
+        if re.search(r"Parking", text, re.IGNORECASE):
+            details["features"].append("Parking")
+        if re.search(r"Ascenseur", text, re.IGNORECASE):
+            details["features"].append("Ascenseur")
+        if re.search(r"Meublé", text, re.IGNORECASE):
+            details["features"].append("Meublé")
+        description = first_match(r"À propos de ce bien\\s+(.*?)(?:Diagnostic de performance|Le quartier)", text)
+        if description:
+            details["description"] = description[:650]
+    except Exception as exc:
+        print(f"Could not fetch detail page {url}: {exc}", file=sys.stderr)
+
+    return details
+
+
+def display(value, suffix=""):
+    return f"{value}{suffix}" if value else "Not specified by In'li"
+
+
+def send_email(to_address, subject, body, html_body):
     api_key = os.getenv("RESEND_API_KEY")
     sender = os.getenv("EMAIL_FROM") or "onboarding@resend.dev"
 
@@ -73,6 +142,7 @@ def send_email(to_address, subject, body):
         "to": to_address,
         "subject": subject,
         "text": body,
+        "html": html_body,
     }
 
     try:
@@ -93,6 +163,45 @@ def send_email(to_address, subject, body):
         raise
 
 
+def format_listing(url, title):
+    d = extract_listing_details(url, title)
+    rows = [
+        ("Apartment", display(d["type"])),
+        ("Monthly rent (charges included)", display(d["rent_cc"], " €")),
+        ("Rent excluding charges", display(d["rent_excluding_charges"], " €")),
+        ("Monthly charges", display(d["charges"], " €")),
+        ("Arrondissement", display(d["arrondissement"])),
+        ("Surface area", display(d["surface"], " m²")),
+        ("Bedrooms", display(d["bedrooms"])),
+        ("Floor", display(d["floor"])),
+        ("Reference", display(d["reference"])),
+        ("Features", ", ".join(d["features"]) if d["features"] else "Not specified"),
+    ]
+    text_lines = [f"NEW APARTMENT — {d['type'] or 'Apartment'}", ""]
+    text_lines.extend(f"{label}: {value}" for label, value in rows)
+    if d["description"]:
+        text_lines.extend(["", "Description:", d["description"]])
+    text_lines.extend(["", f"View listing: {url}"])
+    html_rows = "".join(
+        f"<tr><th style='text-align:left;padding:7px;border-bottom:1px solid #eee'>{escape(label)}</th>"
+        f"<td style='padding:7px;border-bottom:1px solid #eee'>{escape(str(value))}</td></tr>"
+        for label, value in rows
+    )
+    description_html = (
+        f"<p>{escape(d['description'])}</p>" if d["description"] else ""
+    )
+    html = (
+        "<div style='font-family:Arial,sans-serif;max-width:620px'>"
+        f"<h2>New apartment in {escape(d['arrondissement'] or 'Paris')}</h2>"
+        f"<p style='font-size:20px;font-weight:bold'>{escape(d['rent_cc'] or 'Rent not specified')} "
+        "€ / month (charges included)</p>"
+        f"<table style='border-collapse:collapse;width:100%'>{html_rows}</table>"
+        f"{description_html}<p><a href='{escape(url, quote=True)}'>Open the In'li listing</a></p>"
+        "</div>"
+    )
+    return "\\n".join(text_lines), html, d
+
+
 def main():
     current = fetch_listings()
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -102,17 +211,28 @@ def main():
         known_urls = set(previous.get("urls", []))
         new_items = {url: title for url, title in current.items() if url not in known_urls}
         if new_items:
-            lines = [
-                f"{len(new_items)} nouvelle(s) annonce(s) détectée(s) sur In'li Paris :",
-                "",
-            ]
+            text_blocks = []
+            html_blocks = []
             for url, title in sorted(new_items.items()):
-                lines.extend([f"- {title}", f"  {url}", ""])
-            lines.extend(["Page surveillée :", PAGE_URL])
+                body, html, details = format_listing(url, title)
+                text_blocks.append(body)
+                html_blocks.append(html)
+                print(f"New listing: {title} | {url} | {details}")
+            body = (
+                f"{len(new_items)} new apartment(s) found on In'li Paris.\\n\\n"
+                + "\\n\\n------------------------------\\n\\n".join(text_blocks)
+                + f"\\n\\nPage monitored: {PAGE_URL}"
+            )
+            html_body = (
+                f"<h1>{len(new_items)} new apartment(s) on In'li Paris</h1>"
+                + "".join(html_blocks)
+                + f"<hr><p><a href='{escape(PAGE_URL, quote=True)}'>Monitored In'li page</a></p>"
+            )
             send_email(
                 ALERT_EMAIL,
-                f"In'li Paris : {len(new_items)} nouvelle(s) annonce(s)",
-                "\n".join(lines),
+                f"In'li Paris: {len(new_items)} new apartment(s)",
+                body,
+                html_body,
             )
             print(f"Processed {len(new_items)} new listing(s).")
         else:
@@ -121,7 +241,7 @@ def main():
         print(f"Initial baseline saved: {len(current)} existing listing(s); no email sent.")
 
     STATE_FILE.write_text(
-        json.dumps({"urls": sorted(current)}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps({"urls": sorted(current)}, ensure_ascii=False, indent=2) + "\\n",
         encoding="utf-8",
     )
 
