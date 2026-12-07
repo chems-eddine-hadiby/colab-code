@@ -1,60 +1,54 @@
 # In'li Paris new-listing email monitor
 
-Checks the public In'li Paris offers page every 30 minutes using GitHub Actions and emails only newly discovered listing URLs.
+Checks the public In'li Paris offers page every 30 minutes using GitHub Actions and emails newly discovered listing URLs.
 
 - Monitored page: https://www.inli.fr/locations/offres/paris-departement_d:75
-- Alert recipient: `chemsseddine.hadiby@gmail.com`
-- Runtime: GitHub-hosted runners; your computer can be off.
+- Alert recipient: \`chemsseddine.hadiby@gmail.com\`
+- Runs on GitHub-hosted runners; your computer can be off.
 
-## 1. Configure email delivery
+## Email setup
 
-This project sends email through the Resend API (not Gmail SMTP).
+1. Open **Settings → Secrets and variables → Actions**.
+2. Add repository secret \`RESEND_API_KEY\`.
+3. \`EMAIL_FROM\` is optional; when absent the scripts use \`onboarding@resend.dev\`.
+4. The destination address is configured in the workflows.
 
-1. Open this repository's **Settings → Secrets and variables → Actions**.
-2. Add the repository secret **`RESEND_API_KEY`** with your Resend API key.
-3. The destination address is configured in the workflows as `chemsseddine.hadiby@gmail.com`.
-4. **`EMAIL_FROM` is optional.** If it is not set, the code uses Resend's test sender, `onboarding@resend.dev`.
+Resend's default test sender is restricted to the email address associated with your Resend account. For other recipients, verify a domain in Resend and use a sender on that domain. Secrets are repository-specific. Never commit API keys.
 
-Important: Resend's default test sender is intended for testing and restricts delivery to the email address associated with your Resend account. To send to other recipients later, verify a domain in Resend and use a sender address on that domain. Never commit API keys or other credentials.
+## Test Resend
 
-Secrets are repository-specific: add `RESEND_API_KEY` to this repository; a secret in another repository is not automatically shared.
+Open **Actions → Resend email delivery test → Run workflow**. The test sends a clearly labelled sample email and does not change apartment history.
 
-## 2. Test Resend without running the apartment monitor
+## Apartment monitor
 
-Use this workflow whenever you want to check email delivery:
+Open **Actions → Inli Paris new-listing alerts → Run workflow** for a manual run. The first run creates a baseline and deliberately sends no alert. Later runs email only for new listing URLs.
 
-1. Open the repository's **Actions** tab.
-2. Select **Resend email delivery test** in the left sidebar.
-3. Click **Run workflow**, keep the branch as `main`, then click the green **Run workflow** button.
-4. Open the run and inspect the **Send sample test email through Resend** step.
-5. Check the inbox and spam folder for `chemsseddine.hadiby@gmail.com`.
+Scheduled runs use \`7,37 * * * *\` (every 30 minutes, UTC); GitHub can delay scheduled jobs during busy periods.
 
-The test sends one clearly labelled email with fictional sample apartment details (T2, sample rent, arrondissement and surface area). It does not fetch In'li, send a real-listing alert, or change `data/inli_seen.json`.
+## Extraction and validation
 
-A green workflow run and a Resend email ID mean Resend accepted the request. Check your inbox/spam folder to confirm it arrived. If it fails, read the step's error message; do not share your API key in screenshots or logs.
+The parser prefers structured JSON in page scripts, including JSON-LD and embedded JSON, then falls back to readable page text and listing-card text. It never invents missing values. Each alert identifies its extraction source.
 
-## 3. Run the apartment monitor
+Basic quality checks flag implausible rent, surface area, arrondissement, or URL values. Warnings are printed in the workflow log and included in the alert where applicable. These are sanity checks, not a guarantee that every value on In'li is correct; site markup can change.
 
-Open **Actions → Inli Paris new-listing alerts → Run workflow** to start a manual check.
+Parser regression tests are stored in \`tests/test_monitor_inli.py\`, with a representative HTML fixture in \`tests/fixtures/listing_structured.html\`. The monitor workflow runs these tests before fetching live listings. To run locally:
 
-- The first successful run creates a baseline of current listing URLs and deliberately sends no email.
-- Later runs notify only for listing URLs not present in the previous saved snapshot.
-- No new listings means no email.
+\`\`\`bash
+pip install requests
+python -m unittest discover -s tests -v
+\`\`\`
 
-## 4. Schedule and saved history
+## Delivery monitoring
 
-- Scheduled runs use `7,37 * * * *` (every 30 minutes, UTC). GitHub may delay scheduled runs during busy periods.
-- Listing history is stored in `data/inli_seen.json` and committed automatically.
-- If In'li changes its page markup and no listing links can be found, the job fails rather than overwriting the saved history.
-- The monitor currently detects newly discovered listing URLs. It does not yet alert when the rent, surface area, or other details change on an already-known URL.
+When Resend accepts a listing alert, the script stores its message ID and acceptance timestamp in \`data/email_delivery.json\`. On later monitor runs it queries Resend for the message's latest event and records changes such as delivered, bounced, or complained when available. The most recent 100 messages are retained.
 
-## 5. Possible next improvements
+A successful API response means Resend accepted the email request; it does not by itself prove inbox delivery. Delivery status polling depends on Resend retaining the message record and reporting \`last_event\`. This is API polling, not a real-time webhook. If status checks fail temporarily, the monitor logs the issue and continues; it does not resend the original email.
 
-1. **More reliable extraction:** prefer In'li's structured page data (such as JSON-LD or embedded application data) where available, then fall back to visible text. This should improve rent, arrondissement and surface-area accuracy.
-2. **Data-quality checks:** flag missing or suspicious fields and show which details could not be extracted instead of silently guessing.
-3. **Change alerts:** detect rent reductions/increases, updated surface area, and listing removals separately from brand-new apartments.
-4. **Personal filters:** set a maximum monthly rent, preferred arrondissements, minimum surface area, or apartment types.
-5. **Safer monitoring:** add retries for temporary network errors and a parser test using saved HTML fixtures.
-6. **Delivery visibility:** record Resend message IDs and optionally monitor delivery/bounce events.
+## Persistent state and safety
 
-These are proposed enhancements, not features currently enabled.
+- \`data/inli_seen.json\` stores listing URLs already seen.
+- \`data/email_delivery.json\` stores Resend message IDs and observed status events.
+- Both files are committed by the workflow after successful runs.
+- Temporary page-fetch failures are retried up to three times with increasing delays.
+- If the listing page returns no recognizable listing URLs, the run fails and does not overwrite the saved listing history.
+- The monitor detects new URLs, not edits to details on already-known URLs.
