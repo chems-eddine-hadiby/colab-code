@@ -352,6 +352,29 @@ def record_email(email_id, subject, count):
     DELIVERY_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+
+def configured_max_rent():
+    """Read an optional maximum monthly rent in EUR; blank means no filter."""
+    raw = os.getenv("MAX_RENT_EUR", "").strip()
+    if not raw:
+        return None
+    try:
+        value = float(raw.replace(",", "."))
+    except ValueError as exc:
+        raise ValueError("MAX_RENT_EUR must be a positive number in euros, or left blank.") from exc
+    if value <= 0:
+        raise ValueError("MAX_RENT_EUR must be greater than zero, or left blank.")
+    return value
+
+
+def passes_price_filter(details, max_rent):
+    """Keep unknown-price listings; exclude only listings proven above the cap."""
+    if max_rent is None:
+        return True
+    rent = number_value(details.get("rent_cc"))
+    return rent is None or rent <= max_rent
+
+
 def format_listing(url, title):
     details = extract_listing_details(url, title)
     warnings = validate_listing(url, details)
@@ -406,26 +429,42 @@ def main():
         known_urls = set(previous.get("urls", []))
         new_items = {url: title for url, title in current.items() if url not in known_urls}
         if new_items:
+            max_rent = configured_max_rent()
+            if max_rent is not None:
+                print(f"Maximum monthly rent filter enabled: {max_rent:g} EUR")
             text_blocks, html_blocks = [], []
+            matched_count = 0
             for url, title in sorted(new_items.items()):
                 body, html_body, details = format_listing(url, title)
+                if not passes_price_filter(details, max_rent):
+                    print(
+                        f"Skipped above-budget listing ({details.get('rent_cc')} EUR > "
+                        f"{max_rent:g} EUR): {url}"
+                    )
+                    continue
+                if max_rent is not None and number_value(details.get("rent_cc")) is None:
+                    print(f"Kept listing because rent could not be extracted: {url}")
+                matched_count += 1
                 text_blocks.append(body)
                 html_blocks.append(html_body)
-                print(f"New listing: {title} | {url} | source={details['extraction_source']}")
-            subject = f"In'li Paris: {len(new_items)} new apartment(s)"
-            body = (
-                f"{len(new_items)} new apartment(s) found on In'li Paris.\n\n"
-                + "\n\n------------------------------\n\n".join(text_blocks)
-                + f"\n\nPage monitored: {PAGE_URL}"
-            )
-            html_body = (
-                f"<h1>{len(new_items)} new apartment(s) on In'li Paris</h1>"
-                + "".join(html_blocks)
-                + f"<hr><p><a href='{escape(PAGE_URL, quote=True)}'>Monitored In'li page</a></p>"
-            )
-            email_id = send_email(ALERT_EMAIL, subject, body, html_body)
-            record_email(email_id, subject, len(new_items))
-            print(f"Processed {len(new_items)} new listing(s).")
+                print(f"New matching listing: {title} | {url} | source={details['extraction_source']}")
+            if matched_count:
+                subject = f"In'li Paris: {matched_count} new apartment(s)"
+                body = (
+                    f"{matched_count} new apartment(s) found on In'li Paris.\\n\\n"
+                    + "\\n\\n------------------------------\\n\\n".join(text_blocks)
+                    + f"\\n\\nPage monitored: {PAGE_URL}"
+                )
+                html_body = (
+                    f"<h1>{matched_count} new apartment(s) on In'li Paris</h1>"
+                    + "".join(html_blocks)
+                    + f"<hr><p><a href='{escape(PAGE_URL, quote=True)}'>Monitored In'li page</a></p>"
+                )
+                email_id = send_email(ALERT_EMAIL, subject, body, html_body)
+                record_email(email_id, subject, matched_count)
+                print(f"Processed {matched_count} matching new listing(s).")
+            else:
+                print("New URLs were found, but none passed the active price filter.")
         else:
             print(f"No new listings. Currently tracking {len(current)}.")
     else:
