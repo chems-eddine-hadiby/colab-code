@@ -20,7 +20,7 @@ The first successful run creates a baseline of currently listed apartments and d
 ## Notes
 
 - Scheduled runs use GitHub-hosted runners; your computer does not need to be on.
-- The schedule is `*/30 * * * *` (every 30 minutes, UTC). GitHub may delay scheduled runs during busy periods; this is not a guaranteed exact-time service.
+- The schedule is `7,37 * * * *` (every 30 minutes, UTC), offset from the top of the hour to reduce peak-load delays. GitHub may delay scheduled runs during busy periods; this is not a guaranteed exact-time service.
 - GitHub Actions scheduled workflows run from the repository's default branch. Keep this workflow on `main`.
-- The scraper expects In'li listing detail links in the site's usual `/location-.../REFERENCE` URL format. If In'li changes its page markup, the job fails rather than overwriting the saved history.
-- The repository contains code and listing URLs only. Gmail credentials must be stored as GitHub Actions secrets and must never be committed to files.
+- The scraper expects In'li listing detail links in the site's usual `/location-.../REFERENCE` URL format. If In'li changes its page markup, the job fails rather than overwriting the saved history. The first run deliberately sends no alert.
+- Set `ALERT_EMAIL` to the destination inbox you want notified. The repository contains code and listing URLs only. Gmail credentials must be stored as GitHub Actions secrets and must never be committed to files.
