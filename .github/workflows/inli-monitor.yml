@@ -88,8 +88,8 @@ jobs:
         run: pip install --no-cache-dir requests
       - name: Check In'li listings and send alerts
         env:
-          RESEND_API_KEY: \${{ secrets.RESEND_API_KEY }}
-          EMAIL_FROM: \${{ secrets.EMAIL_FROM }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           ALERT_EMAIL: chemsseddine.hadiby@gmail.com
           MAX_RENT_EUR: ${{ github.event.inputs.max_rent_eur || vars.MAX_RENT_EUR || '' }}
         run: python monitor_inli.py
