@@ -52,9 +52,9 @@ jobs:
           print(f"Paris local time: {datetime.now(ZoneInfo('Europe/Paris')).isoformat()}")
           print(f"Run monitor: {due}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"run={'true' if due else 'false'}\\n")
+              output.write(f"run={'true' if due else 'false'}\n")
           PY
-jobs:
+
   parser-tests:
     needs: schedule-gate
     if: needs.schedule-gate.outputs.run == 'true'
