@@ -43,7 +43,6 @@ def main():
     )
     fields = [
         ("Apartment", demo["type"]),
-        ("Monthly rent (charges included)", f"{demo['rent']} €"),
         ("Arrondissement", demo["district"]),
         ("Surface area", f"{demo['surface']} m²"),
         ("Bedrooms", demo["bedrooms"]),
@@ -51,19 +50,44 @@ def main():
         ("Reference", demo["reference"]),
     ]
     rows = "".join(
-        f"<tr><th style='text-align:left;padding:8px;border-bottom:1px solid #eee'>{escape(k)}</th>"
-        f"<td style='padding:8px;border-bottom:1px solid #eee'>{escape(v)}</td></tr>"
+        "<tr>"
+        f"<td style='padding:11px 12px;border-bottom:1px solid #edf0f3;color:#667085;font-size:13px;width:44%;'>{escape(k)}</td>"
+        f"<td style='padding:11px 12px;border-bottom:1px solid #edf0f3;color:#182230;font-size:14px;font-weight:600;'>{escape(v)}</td>"
+        "</tr>"
         for k, v in fields
     )
+    listings_url = "https://www.inli.fr/locations/offres/paris-departement_d:75"
     html_body = (
-        "<div style='font-family:Arial,sans-serif;max-width:620px'>"
-        "<div style='padding:12px;background:#fff3cd;border:1px solid #ffe69c'>"
-        "<strong>TEST EMAIL — NOT A REAL APARTMENT LISTING</strong></div>"
-        "<h2>Resend delivery test successful</h2>"
-        "<p>This sample previews the structured layout used by In'li alerts.</p>"
-        f"<table style='border-collapse:collapse;width:100%'>{rows}</table>"
-        "<p>No In'li listing was checked and no listing history was changed.</p>"
+        "<!doctype html><html><body style='margin:0;padding:24px 12px;background:#f3f5f8;"
+        "font-family:Arial,Helvetica,sans-serif;color:#182230;'>"
+        "<div style='max-width:620px;margin:0 auto;'>"
+        "<div style='padding:18px 22px;background:#182b49;border-radius:14px 14px 0 0;color:#ffffff;'>"
+        "<div style='font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#cbd5e1;'>"
+        "IN'LI PARIS ALERT · PREVIEW</div>"
+        "<h1 style='margin:8px 0 0;font-size:22px;line-height:1.3;color:#ffffff;'>New apartment alert</h1>"
         "</div>"
+        "<div style='background:#ffffff;border:1px solid #e6eaf0;border-top:0;border-radius:0 0 14px 14px;overflow:hidden;'>"
+        "<div style='margin:16px 20px 0;padding:12px 14px;background:#fff8e7;border:1px solid #f4dfaa;"
+        "border-radius:8px;color:#765719;font-size:12px;line-height:1.5;'>"
+        "<strong>TEST EMAIL — NOT A REAL APARTMENT LISTING.</strong> The apartment details below are fictional sample data."
+        "</div>"
+        "<div style='padding:20px 20px 16px;'>"
+        f"<div style='font-size:12px;color:#667085;text-transform:uppercase;letter-spacing:.6px;'>{escape(demo['district'])}</div>"
+        f"<h2 style='margin:6px 0 14px;font-size:20px;color:#182230;'>{escape(demo['type'])}</h2>"
+        "<div style='padding:14px 16px;background:#f0f5ff;border-radius:10px;'>"
+        "<div style='font-size:12px;color:#475467;'>MONTHLY RENT · CHARGES INCLUDED</div>"
+        f"<div style='margin-top:4px;font-size:27px;font-weight:700;color:#183b70;'>{escape(demo['rent'])} €</div>"
+        "</div></div>"
+        f"<table role='presentation' style='width:100%;border-collapse:collapse;'>{rows}</table>"
+        "<div style='padding:22px 20px 20px;text-align:center;'>"
+        f"<a href='{escape(listings_url, quote=True)}' style='display:inline-block;padding:14px 24px;background:#1769e0;"
+        "border-radius:8px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;'>"
+        "View In'li Paris listings</a>"
+        "<p style='margin:12px 0 0;color:#667085;font-size:12px;'>"
+        "This preview button opens the monitored listings page. Real alerts link directly to each apartment.</p>"
+        "<p style='margin:14px 0 0;color:#98a2b3;font-size:11px;'>"
+        "No In'li listing was checked and no listing history was changed.</p>"
+        "</div></div></div></body></html>"
     )
     payload = {
         "from": f"In'li Paris Alerts <{SENDER}>",
