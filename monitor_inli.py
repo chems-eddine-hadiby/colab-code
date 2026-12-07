@@ -451,9 +451,9 @@ def main():
             if matched_count:
                 subject = f"In'li Paris: {matched_count} new apartment(s)"
                 body = (
-                    f"{matched_count} new apartment(s) found on In'li Paris.\\n\\n"
-                    + "\\n\\n------------------------------\\n\\n".join(text_blocks)
-                    + f"\\n\\nPage monitored: {PAGE_URL}"
+                    f"{matched_count} new apartment(s) found on In'li Paris.\n\n"
+                    + "\n\n------------------------------\n\n".join(text_blocks)
+                    + f"\n\nPage monitored: {PAGE_URL}"
                 )
                 html_body = (
                     f"<h1>{matched_count} new apartment(s) on In'li Paris</h1>"
